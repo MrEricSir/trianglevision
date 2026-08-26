@@ -4,6 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
 <title>Triangle Vision</title>
+<link rel="icon" type="image/svg+xml" href="favicon.svg" />
+<link rel="alternate icon" href="favicon.ico" />
+<link rel="apple-touch-icon" href="icons/icon-180.png" />
+<link rel="manifest" href="manifest.webmanifest" />
+<meta name="theme-color" content="#000000" />
 <link rel="preconnect" href="https://fonts.googleapis.com" />
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 <link href="https://fonts.googleapis.com/css2?family=Quantico:wght@400;700&display=swap" rel="stylesheet" />
@@ -18,6 +23,9 @@
     background: #000;
     overflow: hidden;
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    /* iOS ignores the viewport meta's user-scalable=no, so double-tap-zoom
+       still needs to be suppressed here for the double-tap panel gesture. */
+    touch-action: manipulation;
   }
 
   #output {
@@ -767,20 +775,19 @@
     currentDeviceIndex = foundIndex === -1 ? 0 : foundIndex;
   }
 
+  function currentFacingMode() {
+    return currentStream?.getVideoTracks()[0]?.getSettings?.().facingMode;
+  }
+
   function updateMirror(stream) {
     const facingMode = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
     outputCanvas.style.transform = facingMode !== "environment" ? "scaleX(-1)" : "none";
   }
 
-  async function startCamera(deviceId) {
+  async function startCamera(videoConstraint = { facingMode: { ideal: "environment" } }) {
     currentStream?.getTracks().forEach((track) => track.stop());
 
-    const constraints = {
-      audio: false,
-      video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } },
-    };
-
-    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: false, video: videoConstraint });
     currentStream = stream;
     video.srcObject = stream;
     await video.play();
@@ -789,13 +796,37 @@
     if (!devicesEnumerated) await refreshDeviceList();
   }
 
+  // Phones commonly enumerate several raw camera entries per physical lens
+  // (wide, ultra-wide, front, etc.), which makes deviceId-cycling land on
+  // near-duplicate cameras. Toggling facingMode instead lets the browser
+  // pick the sensible front/back camera, matching cyberrain's approach.
+  // deviceId-cycling is kept only as a fallback for cameras that don't
+  // report a facingMode at all (typical of desktop webcams).
+  function canToggleFacingMode() {
+    const facingMode = currentFacingMode();
+    return facingMode === "user" || facingMode === "environment";
+  }
+
+  function canSwitchCamera() {
+    return canToggleFacingMode() || videoDevices.length >= 2;
+  }
+
   async function switchCamera() {
-    if (videoDevices.length < 2) return;
-    currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
-    const nextDevice = videoDevices[currentDeviceIndex];
+    const facingMode = currentFacingMode();
 
     try {
-      await startCamera(nextDevice.deviceId);
+      if (facingMode === "user" || facingMode === "environment") {
+        const nextFacingMode = facingMode === "user" ? "environment" : "user";
+        await startCamera({ facingMode: { ideal: nextFacingMode } });
+        navigator.vibrate?.(30);
+        showStatus(nextFacingMode === "user" ? "Front camera" : "Back camera");
+        return;
+      }
+
+      if (videoDevices.length < 2) return;
+      currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+      const nextDevice = videoDevices[currentDeviceIndex];
+      await startCamera({ deviceId: { exact: nextDevice.deviceId } });
       navigator.vibrate?.(30);
       showStatus(`Camera ${currentDeviceIndex + 1} of ${videoDevices.length}`);
     } catch {
@@ -810,7 +841,7 @@
 
   function handlePointerDown() {
     longPressFired = false;
-    if (videoDevices.length < 2) return;
+    if (!canSwitchCamera()) return;
     clearLongPressTimer();
     longPressTimer = setTimeout(() => {
       longPressFired = true;
@@ -935,7 +966,7 @@
     requestMotionPermissionOnGesture();
 
     try {
-      await startCamera(null);
+      await startCamera();
     } catch (err) {
       showError(`Camera access failed: ${err.message}`);
       return;

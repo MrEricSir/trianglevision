@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <title>Triangle Vision</title>
+  <defs>
+    <filter id="glow" x="-60%" y="-60%" width="220%" height="220%">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="10" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  <rect width="512" height="512" fill="#000000" />
+
+  <path d="M100,256 Q256,120 412,256 Q256,392 100,256 Z" fill="#ffffff" filter="url(#glow)" />
+
+  <polygon points="242,196 305,282 179,282" fill="#ff3333" />
+  <polygon points="270,196 333,282 207,282" fill="#33cc55" />
+  <polygon points="256,222 319,308 193,308" fill="#3366ff" />
+  <polygon points="256,208 319,294 193,294" fill="#000000" />
+</svg>
