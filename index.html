@@ -1,0 +1,967 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+<title>Triangle Vision</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Quantico:wght@400;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/tuicss@2.1.2/dist/tuicss.min.css" />
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js" defer></script>
+<style>
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  }
+
+  #output {
+    position: fixed;
+    top: 0;
+    left: 0;
+    width: 100vw;
+    height: 100vh;
+    display: block;
+    touch-action: none;
+    user-select: none;
+    -webkit-user-select: none;
+    cursor: pointer;
+  }
+
+  #statusMessage {
+    position: fixed;
+    top: max(20px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    background: rgba(20, 20, 20, 0.6);
+    color: #fff;
+    padding: 8px 16px;
+    border-radius: 999px;
+    font-size: 13px;
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity 0.3s ease;
+    z-index: 20;
+    white-space: nowrap;
+  }
+
+  #statusMessage.visible {
+    opacity: 1;
+  }
+
+  #errorBox {
+    position: fixed;
+    inset: 0;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    box-sizing: border-box;
+    z-index: 30;
+    background: #000;
+    color: #fff;
+    text-align: center;
+    font-size: 16px;
+    line-height: 1.5;
+  }
+
+  #errorBox.visible {
+    display: flex;
+  }
+
+  /* Share and settings panels: TuiCSS window/fieldset, recolored to match
+     this app's white-on-black look instead of TuiCSS's default theme. */
+
+  .tui-panel {
+    display: none;
+    position: fixed;
+    left: 50%;
+    bottom: max(28px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    z-index: 50;
+    width: min(92vw, 22rem);
+    max-height: 70vh;
+    overflow-y: auto;
+    background-color: #000;
+    color: #fff;
+    font-family: "Quantico", -apple-system, BlinkMacSystemFont, sans-serif;
+    box-shadow: 10px 10px rgba(0, 0, 0, 0.8);
+  }
+
+  .tui-panel.active {
+    display: block;
+  }
+
+  .tui-panel .tui-fieldset {
+    border: 4px double #fff;
+    background-color: inherit;
+  }
+
+  .tui-panel .tui-fieldset legend {
+    color: #fff;
+    letter-spacing: 0.04em;
+  }
+
+  .tui-panel .tui-fieldset-button {
+    color: #fff;
+    background-color: inherit;
+  }
+
+  .panel-body {
+    display: flex;
+    flex-direction: column;
+    gap: 0.9rem;
+    padding-top: 0.5rem;
+  }
+
+  .range-field {
+    display: flex;
+    flex-direction: column;
+    gap: 0.25rem;
+    font-size: 0.85rem;
+    color: #ccc;
+  }
+
+  .range-field input[type="range"] {
+    /* TuiCSS's own accent color (used for :focus, :active, and checked
+       states elsewhere in the library), so the slider matches the rest of
+       its interactive elements. */
+    accent-color: #0ff;
+    width: 100%;
+  }
+
+  .range-field .value {
+    color: #0ff;
+    font-size: 0.75rem;
+  }
+
+  .tui-panel .tui-button {
+    /* Layout only; color comes from TuiCSS's own white/black-text utility
+       classes on the button element itself. */
+    box-shadow: 4px 4px #000;
+    align-self: center;
+  }
+
+  .qr-body {
+    align-items: center;
+    text-align: center;
+  }
+
+  .qr-canvas {
+    width: 220px;
+    height: 220px;
+    image-rendering: pixelated;
+    background-color: #fff;
+  }
+
+  .qr-url {
+    margin: 0;
+    font-size: 0.75rem;
+    color: #ccc;
+    word-break: break-all;
+  }
+</style>
+</head>
+<body>
+
+<canvas id="output"></canvas>
+
+<div id="statusMessage"></div>
+
+<div id="errorBox">
+  <div id="errorText"></div>
+</div>
+
+<div id="sharePanel" class="tui-window tui-panel">
+  <fieldset class="tui-fieldset">
+    <legend class="center">SHARE TRIANGLE VISION</legend>
+    <button id="closeSharePanelButton" class="tui-fieldset-button" type="button" title="Close">
+      <span>X</span>
+    </button>
+
+    <div class="panel-body qr-body">
+      <canvas id="qrCanvas" class="qr-canvas"></canvas>
+      <a class="qr-url" href="https://mrericsir.github.io/trianglevision/" target="_blank" rel="noopener">
+        mrericsir.github.io/trianglevision
+      </a>
+      <button id="openSettingsButton" class="tui-button white black-text" type="button">Settings</button>
+    </div>
+  </fieldset>
+</div>
+
+<div id="controlPanel" class="tui-window tui-panel">
+  <fieldset class="tui-fieldset">
+    <legend class="center">SETTINGS</legend>
+    <button id="closeControlPanelButton" class="tui-fieldset-button" type="button" title="Close">
+      <span>X</span>
+    </button>
+
+    <div class="panel-body">
+      <label class="range-field">
+        Triangle count
+        <input type="range" id="triangleMultiplier" min="0.25" max="2" step="0.05" value="1" />
+        <span id="triangleMultiplierValue" class="value"></span>
+      </label>
+    </div>
+  </fieldset>
+</div>
+
+<video id="video" autoplay playsinline muted style="display: none;"></video>
+
+<script>
+(function () {
+  "use strict";
+
+  const MODE_INTRO = "intro";
+  const MODE_CAMERA = "camera";
+
+  const CAMERA_SOURCE_LONG_EDGE = 220;
+  const INTRO_SOURCE_LONG_EDGE = 480;
+  const LONG_PRESS_MS = 550;
+  const DEFAULT_TRIANGLE_COUNT = 900;
+  const INTRO_TRIANGLE_COUNT = 450;
+  const GEOMETRY_UPDATE_INTERVAL_MS = 90;
+  const MOTION_TOP_TRIANGLES = 1800;
+  const MOTION_FLOOR_TRIANGLES = 20;
+  const MOTION_SENSITIVITY = 0.6;
+  const MOTION_SMOOTHING = 0.85;
+  const GRAVITY_ALPHA = 0.8;
+  const DOUBLE_TAP_MS = 400;
+  const SHARE_URL = "https://mrericsir.github.io/trianglevision/";
+  const QR_MODULE_PX = 6;
+  const QR_QUIET_ZONE_MODULES = 4;
+  const TRIANGLE_MULTIPLIER_DEFAULT = 1;
+
+  const video = document.getElementById("video");
+  const outputCanvas = document.getElementById("output");
+  const outputCtx = outputCanvas.getContext("2d", { alpha: false });
+  const sourceCanvas = document.createElement("canvas");
+  const sourceCtx = sourceCanvas.getContext("2d", { willReadFrequently: true });
+
+  const statusMessage = document.getElementById("statusMessage");
+  const errorBox = document.getElementById("errorBox");
+  const errorText = document.getElementById("errorText");
+
+  const sharePanel = document.getElementById("sharePanel");
+  const closeSharePanelButton = document.getElementById("closeSharePanelButton");
+  const qrCanvas = document.getElementById("qrCanvas");
+  const openSettingsButton = document.getElementById("openSettingsButton");
+
+  const controlPanel = document.getElementById("controlPanel");
+  const closeControlPanelButton = document.getElementById("closeControlPanelButton");
+  const triangleMultiplierInput = document.getElementById("triangleMultiplier");
+  const triangleMultiplierValue = document.getElementById("triangleMultiplierValue");
+
+  let appMode = MODE_INTRO;
+  let triangleCount = DEFAULT_TRIANGLE_COUNT;
+  let triangleMultiplier = TRIANGLE_MULTIPLIER_DEFAULT;
+  let currentGeometry = null;
+  let lastGeometryUpdateTime = 0;
+  let currentStream = null;
+  let videoDevices = [];
+  let currentDeviceIndex = 0;
+  let devicesEnumerated = false;
+  let longPressTimer = null;
+  let longPressFired = false;
+  let lastTapTime = 0;
+  let qrRendered = false;
+  let statusTimer = null;
+  let motionAttempted = false;
+  let motionActive = false;
+  let smoothedMotion = 0;
+  const gravity = { x: 0, y: 0, z: 0 };
+
+  function showError(message) {
+    errorText.textContent = message;
+    errorBox.classList.add("visible");
+  }
+
+  function showStatus(message) {
+    statusMessage.textContent = message;
+    statusMessage.classList.add("visible");
+    clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => statusMessage.classList.remove("visible"), 1400);
+  }
+
+  // A canvas clears when its width/height changes, so this stays separate
+  // from resizeCanvases and runs on its own when switching modes, to avoid
+  // clearing the output canvas for no reason.
+  function resizeSourceCanvas() {
+    const sourceLongEdge = appMode === MODE_CAMERA ? CAMERA_SOURCE_LONG_EDGE : INTRO_SOURCE_LONG_EDGE;
+    const outputAspect = outputCanvas.width / outputCanvas.height;
+    if (outputAspect >= 1) {
+      sourceCanvas.width = sourceLongEdge;
+      sourceCanvas.height = Math.max(1, Math.round(sourceLongEdge / outputAspect));
+    } else {
+      sourceCanvas.height = sourceLongEdge;
+      sourceCanvas.width = Math.max(1, Math.round(sourceLongEdge * outputAspect));
+    }
+  }
+
+  function resizeCanvases() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    outputCanvas.width = Math.round(window.innerWidth * dpr);
+    outputCanvas.height = Math.round(window.innerHeight * dpr);
+    outputCanvas.style.width = `${window.innerWidth}px`;
+    outputCanvas.style.height = `${window.innerHeight}px`;
+    resizeSourceCanvas();
+  }
+
+  // Drawn directly into the source frame (not a DOM overlay) so the title
+  // gets triangulated like everything else. Canvas text doesn't wait for
+  // webfonts, so this self-corrects once Quantico finishes loading.
+  function drawIntroText(width, height) {
+    const primaryText = "Triangle";
+    const secondaryText = "Vision";
+
+    let fontSize = height * 0.16;
+    sourceCtx.font = `700 ${fontSize}px Quantico, sans-serif`;
+    const measuredWidth = sourceCtx.measureText(primaryText).width;
+    const maxWidth = width * 0.82;
+    if (measuredWidth > maxWidth) {
+      fontSize *= maxWidth / measuredWidth;
+      sourceCtx.font = `700 ${fontSize}px Quantico, sans-serif`;
+    }
+
+    sourceCtx.textAlign = "center";
+    sourceCtx.textBaseline = "middle";
+    sourceCtx.fillStyle = "#ffffff";
+
+    const lineGap = fontSize * 1.15;
+    const centerX = width / 2;
+    const centerY = height / 2;
+    sourceCtx.fillText(primaryText, centerX, centerY - lineGap / 2);
+    sourceCtx.fillText(secondaryText, centerX, centerY + lineGap / 2);
+  }
+
+  // Animated gradient plus moving color blobs stand in for camera video
+  // before permission is granted.
+  function drawIntroSourceFrame(timestamp) {
+    const w = sourceCanvas.width;
+    const h = sourceCanvas.height;
+    const t = timestamp * 0.00015;
+
+    const hueA = (t * 40) % 360;
+    const hueB = (hueA + 120) % 360;
+    const hueC = (hueA + 240) % 360;
+
+    const gradient = sourceCtx.createLinearGradient(
+      w * (0.5 + 0.5 * Math.sin(t)), 0,
+      w * (0.5 + 0.5 * Math.cos(t * 0.7)), h
+    );
+    gradient.addColorStop(0, `hsl(${hueA}, 70%, 35%)`);
+    gradient.addColorStop(0.5, `hsl(${hueB}, 70%, 30%)`);
+    gradient.addColorStop(1, `hsl(${hueC}, 70%, 25%)`);
+
+    sourceCtx.fillStyle = gradient;
+    sourceCtx.fillRect(0, 0, w, h);
+
+    for (let i = 0; i < 3; i++) {
+      const angle = t * (0.6 + i * 0.3) + i * 2.1;
+      const bx = w * (0.5 + 0.35 * Math.sin(angle));
+      const by = h * (0.5 + 0.35 * Math.cos(angle * 1.3));
+      const radius = Math.min(w, h) * 0.28;
+      const blobHue = (hueA + i * 90) % 360;
+
+      const blob = sourceCtx.createRadialGradient(bx, by, 0, bx, by, radius);
+      blob.addColorStop(0, `hsla(${blobHue}, 80%, 60%, 0.9)`);
+      blob.addColorStop(1, `hsla(${blobHue}, 80%, 60%, 0)`);
+      sourceCtx.fillStyle = blob;
+      sourceCtx.fillRect(0, 0, w, h);
+    }
+
+    drawIntroText(w, h);
+  }
+
+  // Crops the frame to the output canvas's aspect ratio (CSS object-fit:
+  // cover), then downscales it into the source canvas colors are sampled from.
+  function captureSourceFrame() {
+    const videoWidth = video.videoWidth;
+    const videoHeight = video.videoHeight;
+    if (!videoWidth || !videoHeight) return false;
+
+    const outputAspect = outputCanvas.width / outputCanvas.height;
+    const videoAspect = videoWidth / videoHeight;
+
+    let sx, sy, sw, sh;
+    if (videoAspect > outputAspect) {
+      sh = videoHeight;
+      sw = sh * outputAspect;
+      sx = (videoWidth - sw) / 2;
+      sy = 0;
+    } else {
+      sw = videoWidth;
+      sh = sw / outputAspect;
+      sx = 0;
+      sy = (videoHeight - sh) / 2;
+    }
+
+    sourceCtx.drawImage(video, sx, sy, sw, sh, 0, 0, sourceCanvas.width, sourceCanvas.height);
+    return true;
+  }
+
+  function edgeSign(px, py, ax, ay, bx, by) {
+    return (px - bx) * (ay - by) - (ax - bx) * (py - by);
+  }
+
+  function pointInTriangle(px, py, x0, y0, x1, y1, x2, y2) {
+    const d1 = edgeSign(px, py, x0, y0, x1, y1);
+    const d2 = edgeSign(px, py, x1, y1, x2, y2);
+    const d3 = edgeSign(px, py, x2, y2, x0, y0);
+    const hasNeg = d1 < 0 || d2 < 0 || d3 < 0;
+    const hasPos = d1 > 0 || d2 > 0 || d3 > 0;
+    return !(hasNeg && hasPos);
+  }
+
+  function averageColor(pixels, sourceWidth, sourceHeight, x0, y0, x1, y1, x2, y2) {
+    const minX = Math.max(0, Math.floor(Math.min(x0, x1, x2)));
+    const maxX = Math.min(sourceWidth - 1, Math.ceil(Math.max(x0, x1, x2)));
+    const minY = Math.max(0, Math.floor(Math.min(y0, y1, y2)));
+    const maxY = Math.min(sourceHeight - 1, Math.ceil(Math.max(y0, y1, y2)));
+
+    let rSum = 0, gSum = 0, bSum = 0, count = 0;
+
+    for (let y = minY; y <= maxY; y++) {
+      for (let x = minX; x <= maxX; x++) {
+        if (pointInTriangle(x + 0.5, y + 0.5, x0, y0, x1, y1, x2, y2)) {
+          const idx = (y * sourceWidth + x) * 4;
+          rSum += pixels[idx];
+          gSum += pixels[idx + 1];
+          bSum += pixels[idx + 2];
+          count++;
+        }
+      }
+    }
+
+    if (count === 0) {
+      const cx = Math.min(sourceWidth - 1, Math.max(0, Math.round((x0 + x1 + x2) / 3)));
+      const cy = Math.min(sourceHeight - 1, Math.max(0, Math.round((y0 + y1 + y2) / 3)));
+      const idx = (cy * sourceWidth + cx) * 4;
+      return [pixels[idx], pixels[idx + 1], pixels[idx + 2]];
+    }
+
+    return [Math.round(rSum / count), Math.round(gSum / count), Math.round(bSum / count)];
+  }
+
+  // Sobel gradient magnitude of luminance: high at edges/detail, low in flat
+  // regions. Drives where triangle points cluster.
+  function computeImportance(pixels, width, height) {
+    const lum = new Float32Array(width * height);
+    for (let i = 0, p = 0; i < lum.length; i++, p += 4) {
+      lum[i] = 0.299 * pixels[p] + 0.587 * pixels[p + 1] + 0.114 * pixels[p + 2];
+    }
+
+    const sample = (x, y) => {
+      const cx = Math.min(width - 1, Math.max(0, x));
+      const cy = Math.min(height - 1, Math.max(0, y));
+      return lum[cy * width + cx];
+    };
+
+    const importance = new Float32Array(width * height);
+    for (let y = 0; y < height; y++) {
+      for (let x = 0; x < width; x++) {
+        const tl = sample(x - 1, y - 1), tc = sample(x, y - 1), tr = sample(x + 1, y - 1);
+        const ml = sample(x - 1, y), mr = sample(x + 1, y);
+        const bl = sample(x - 1, y + 1), bc = sample(x, y + 1), br = sample(x + 1, y + 1);
+
+        const gx = tl + 2 * ml + bl - (tr + 2 * mr + br);
+        const gy = tl + 2 * tc + tr - (bl + 2 * bc + br);
+        importance[y * width + x] = Math.sqrt(gx * gx + gy * gy);
+      }
+    }
+
+    return importance;
+  }
+
+  function lowerBound(sortedArray, value) {
+    let lo = 0;
+    let hi = sortedArray.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi) >> 1;
+      if (sortedArray[mid] < value) lo = mid + 1;
+      else hi = mid;
+    }
+    return lo;
+  }
+
+  // Weighted random sampling so detailed areas get many points (small
+  // triangles) and flat areas get few (large triangles); a base weight keeps
+  // flat regions from being skipped entirely.
+  function sampleInteriorPoints(importance, width, height, count) {
+    if (count <= 0) return [];
+
+    let sum = 0;
+    for (let i = 0; i < importance.length; i++) sum += importance[i];
+    const baseWeight = Math.max(1, (sum / importance.length) * 0.05);
+
+    const cumulative = new Float64Array(importance.length);
+    let running = 0;
+    for (let i = 0; i < importance.length; i++) {
+      running += importance[i] + baseWeight;
+      cumulative[i] = running;
+    }
+    const total = running;
+
+    const points = [];
+    for (let i = 0; i < count; i++) {
+      const index = lowerBound(cumulative, Math.random() * total);
+      const x = index % width;
+      const y = Math.floor(index / width);
+      points.push([Math.min(width - 0.001, x + Math.random()), Math.min(height - 0.001, y + Math.random())]);
+    }
+    return points;
+  }
+
+  // Corners plus evenly spaced edge points, so the triangulation's convex
+  // hull is exactly the source rectangle and the whole frame stays covered.
+  function buildBorderPoints(width, height, edgeBudget) {
+    const points = [
+      [0, 0],
+      [width - 0.001, 0],
+      [width - 0.001, height - 0.001],
+      [0, height - 0.001],
+    ];
+
+    const perEdge = Math.max(0, Math.floor(edgeBudget / 4));
+    for (let i = 1; i <= perEdge; i++) {
+      const t = i / (perEdge + 1);
+      points.push([t * width, 0]);
+      points.push([width - 0.001, t * height]);
+      points.push([(1 - t) * width, height - 0.001]);
+      points.push([0, (1 - t) * height]);
+    }
+
+    return points;
+  }
+
+  // Bowyer-Watson incremental Delaunay triangulation. Points are inserted
+  // one at a time; any triangle whose circumcircle contains the new point is
+  // removed, and the resulting hole is re-triangulated with edges to it.
+  function delaunayTriangulate(points) {
+    const n = points.length;
+    if (n < 3) return { points, triangles: [] };
+
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const [x, y] of points) {
+      if (x < minX) minX = x;
+      if (y < minY) minY = y;
+      if (x > maxX) maxX = x;
+      if (y > maxY) maxY = y;
+    }
+
+    const span = Math.max(maxX - minX, maxY - minY, 1) * 20;
+    const midX = (minX + maxX) / 2;
+    const midY = (minY + maxY) / 2;
+
+    const allPoints = points.concat([
+      [midX - span, midY - span],
+      [midX + span, midY - span],
+      [midX, midY + span],
+    ]);
+    const superIndices = new Set([n, n + 1, n + 2]);
+
+    function signedArea(a, b, c) {
+      return (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]);
+    }
+
+    function makeTriangle(i0, i1, i2) {
+      return signedArea(allPoints[i0], allPoints[i1], allPoints[i2]) < 0 ? [i0, i2, i1] : [i0, i1, i2];
+    }
+
+    // Valid only for counter-clockwise a, b, c, which makeTriangle guarantees.
+    function inCircumcircle(pIndex, i0, i1, i2) {
+      const p = allPoints[pIndex];
+      const a = allPoints[i0];
+      const b = allPoints[i1];
+      const c = allPoints[i2];
+      const ax = a[0] - p[0], ay = a[1] - p[1];
+      const bx = b[0] - p[0], by = b[1] - p[1];
+      const cx = c[0] - p[0], cy = c[1] - p[1];
+      const det =
+        (ax * ax + ay * ay) * (bx * cy - cx * by) -
+        (bx * bx + by * by) * (ax * cy - cx * ay) +
+        (cx * cx + cy * cy) * (ax * by - bx * ay);
+      return det > 0;
+    }
+
+    let triangles = [makeTriangle(n, n + 1, n + 2)];
+
+    for (let pi = 0; pi < n; pi++) {
+      const badTriangles = triangles.filter((tri) => inCircumcircle(pi, tri[0], tri[1], tri[2]));
+      const badSet = new Set(badTriangles);
+
+      const edgeInfo = new Map();
+      for (const tri of badTriangles) {
+        const triEdges = [
+          [tri[0], tri[1]],
+          [tri[1], tri[2]],
+          [tri[2], tri[0]],
+        ];
+        for (const [a, b] of triEdges) {
+          const key = a < b ? `${a}_${b}` : `${b}_${a}`;
+          if (edgeInfo.has(key)) edgeInfo.get(key).count++;
+          else edgeInfo.set(key, { a, b, count: 1 });
+        }
+      }
+
+      triangles = triangles.filter((tri) => !badSet.has(tri));
+
+      for (const { a, b, count } of edgeInfo.values()) {
+        if (count === 1) triangles.push(makeTriangle(a, b, pi));
+      }
+    }
+
+    triangles = triangles.filter(
+      (tri) => !superIndices.has(tri[0]) && !superIndices.has(tri[1]) && !superIndices.has(tri[2])
+    );
+
+    return { points, triangles };
+  }
+
+  // Chooses a point budget that makes the resulting Delaunay triangulation
+  // land close to desiredTriangles (triangle count = 2*points - hullPoints - 2).
+  function buildTriangleGeometry(pixels, width, height, desiredTriangles) {
+    const edgeBudget = Math.max(0, Math.min(60, Math.round(Math.sqrt(desiredTriangles) * 1.2)));
+    const borderPoints = buildBorderPoints(width, height, edgeBudget);
+    const hullCount = borderPoints.length;
+
+    const totalPointsNeeded = Math.max(hullCount, Math.round((desiredTriangles + hullCount + 2) / 2));
+    const interiorCount = Math.max(0, totalPointsNeeded - hullCount);
+
+    const importance = computeImportance(pixels, width, height);
+    const interiorPoints = sampleInteriorPoints(importance, width, height, interiorCount);
+
+    return delaunayTriangulate(interiorPoints.concat(borderPoints));
+  }
+
+  function motionToTriangleCount(magnitude) {
+    const value = MOTION_TOP_TRIANGLES / (1 + magnitude * MOTION_SENSITIVITY);
+    return Math.max(MOTION_FLOOR_TRIANGLES, Math.round(value));
+  }
+
+  function lowPass(current, target, alpha) {
+    return alpha * current + (1 - alpha) * target;
+  }
+
+  function hasVector(v) {
+    return v && v.x != null;
+  }
+
+  function handleDeviceMotion(event) {
+    let ax, ay, az;
+
+    if (hasVector(event.acceleration)) {
+      ({ x: ax, y: ay, z: az } = event.acceleration);
+    } else if (hasVector(event.accelerationIncludingGravity)) {
+      const raw = event.accelerationIncludingGravity;
+      gravity.x = lowPass(gravity.x, raw.x, GRAVITY_ALPHA);
+      gravity.y = lowPass(gravity.y, raw.y, GRAVITY_ALPHA);
+      gravity.z = lowPass(gravity.z, raw.z, GRAVITY_ALPHA);
+      ax = raw.x - gravity.x;
+      ay = raw.y - gravity.y;
+      az = raw.z - gravity.z;
+    } else {
+      return;
+    }
+
+    const magnitude = Math.sqrt(ax * ax + ay * ay + az * az);
+    smoothedMotion = lowPass(smoothedMotion, magnitude, MOTION_SMOOTHING);
+    motionActive = true;
+  }
+
+  function motionNeedsPermission() {
+    return typeof window.DeviceMotionEvent?.requestPermission === "function";
+  }
+
+  function setupMotionIfNoPermissionNeeded() {
+    if (motionAttempted || !window.DeviceMotionEvent || motionNeedsPermission()) return;
+    motionAttempted = true;
+    window.addEventListener("devicemotion", handleDeviceMotion);
+  }
+
+  // iOS requires requestPermission() to be called from within a real user
+  // gesture, so this only runs from the tap-to-enter handler, never from init.
+  function requestMotionPermissionOnGesture() {
+    if (motionAttempted || !motionNeedsPermission()) return;
+    motionAttempted = true;
+    window.DeviceMotionEvent.requestPermission()
+      .then((result) => {
+        if (result === "granted") window.addEventListener("devicemotion", handleDeviceMotion);
+      })
+      .catch(() => {});
+  }
+
+  function currentTriangleTarget() {
+    return motionActive ? motionToTriangleCount(smoothedMotion) : triangleCount;
+  }
+
+  function paintTriangle(pixels, sourceWidth, sourceHeight, scaleX, scaleY, x0, y0, x1, y1, x2, y2) {
+    const [r, g, b] = averageColor(pixels, sourceWidth, sourceHeight, x0, y0, x1, y1, x2, y2);
+    outputCtx.fillStyle = `rgb(${r}, ${g}, ${b})`;
+    outputCtx.beginPath();
+    outputCtx.moveTo(x0 * scaleX, y0 * scaleY);
+    outputCtx.lineTo(x1 * scaleX, y1 * scaleY);
+    outputCtx.lineTo(x2 * scaleX, y2 * scaleY);
+    outputCtx.closePath();
+    outputCtx.fill();
+  }
+
+  function drawTriangles(pixels, sourceWidth, sourceHeight) {
+    if (!currentGeometry) return;
+
+    const { points, triangles } = currentGeometry;
+    const scaleX = outputCanvas.width / sourceWidth;
+    const scaleY = outputCanvas.height / sourceHeight;
+
+    for (const [i0, i1, i2] of triangles) {
+      const a = points[i0], b = points[i1], c = points[i2];
+      paintTriangle(pixels, sourceWidth, sourceHeight, scaleX, scaleY, a[0], a[1], b[0], b[1], c[0], c[1]);
+    }
+  }
+
+  // Recomputing point placement every frame makes the triangles swim
+  // distractingly, so geometry refreshes on a slower interval while colors
+  // still resample from the source every frame.
+  function renderFromSource(timestamp, desiredTriangles) {
+    const sourceWidth = sourceCanvas.width;
+    const sourceHeight = sourceCanvas.height;
+    const pixels = sourceCtx.getImageData(0, 0, sourceWidth, sourceHeight).data;
+    const target = Math.max(1, Math.round(desiredTriangles * triangleMultiplier));
+
+    if (!currentGeometry || timestamp - lastGeometryUpdateTime >= GEOMETRY_UPDATE_INTERVAL_MS) {
+      currentGeometry = buildTriangleGeometry(pixels, sourceWidth, sourceHeight, target);
+      lastGeometryUpdateTime = timestamp;
+    }
+
+    drawTriangles(pixels, sourceWidth, sourceHeight);
+  }
+
+  function mainRenderLoop(timestamp) {
+    if (appMode === MODE_CAMERA) {
+      if (video.readyState >= 2 && captureSourceFrame()) {
+        renderFromSource(timestamp, currentTriangleTarget());
+      }
+    } else {
+      drawIntroSourceFrame(timestamp);
+      renderFromSource(timestamp, INTRO_TRIANGLE_COUNT);
+    }
+    requestAnimationFrame(mainRenderLoop);
+  }
+
+  function getActiveDeviceId() {
+    return currentStream?.getVideoTracks()[0]?.getSettings?.().deviceId ?? null;
+  }
+
+  async function refreshDeviceList() {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    videoDevices = devices.filter((d) => d.kind === "videoinput");
+    devicesEnumerated = true;
+
+    const activeId = getActiveDeviceId();
+    const foundIndex = videoDevices.findIndex((d) => d.deviceId === activeId);
+    currentDeviceIndex = foundIndex === -1 ? 0 : foundIndex;
+  }
+
+  function updateMirror(stream) {
+    const facingMode = stream.getVideoTracks()[0]?.getSettings?.().facingMode;
+    outputCanvas.style.transform = facingMode !== "environment" ? "scaleX(-1)" : "none";
+  }
+
+  async function startCamera(deviceId) {
+    currentStream?.getTracks().forEach((track) => track.stop());
+
+    const constraints = {
+      audio: false,
+      video: deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: "environment" } },
+    };
+
+    const stream = await navigator.mediaDevices.getUserMedia(constraints);
+    currentStream = stream;
+    video.srcObject = stream;
+    await video.play();
+    updateMirror(stream);
+
+    if (!devicesEnumerated) await refreshDeviceList();
+  }
+
+  async function switchCamera() {
+    if (videoDevices.length < 2) return;
+    currentDeviceIndex = (currentDeviceIndex + 1) % videoDevices.length;
+    const nextDevice = videoDevices[currentDeviceIndex];
+
+    try {
+      await startCamera(nextDevice.deviceId);
+      navigator.vibrate?.(30);
+      showStatus(`Camera ${currentDeviceIndex + 1} of ${videoDevices.length}`);
+    } catch {
+      showStatus("Could not switch camera");
+    }
+  }
+
+  function clearLongPressTimer() {
+    clearTimeout(longPressTimer);
+    longPressTimer = null;
+  }
+
+  function handlePointerDown() {
+    longPressFired = false;
+    if (videoDevices.length < 2) return;
+    clearLongPressTimer();
+    longPressTimer = setTimeout(() => {
+      longPressFired = true;
+      longPressTimer = null;
+      switchCamera();
+    }, LONG_PRESS_MS);
+  }
+
+  outputCanvas.addEventListener("pointerdown", handlePointerDown);
+  outputCanvas.addEventListener("pointerup", clearLongPressTimer);
+  outputCanvas.addEventListener("pointercancel", clearLongPressTimer);
+  outputCanvas.addEventListener("pointerleave", clearLongPressTimer);
+  outputCanvas.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  function syncControlLabels() {
+    triangleMultiplierValue.textContent = `${triangleMultiplierInput.value}x`;
+  }
+
+  // Renders once, on first open, in classic black-on-white for scannability.
+  function renderQrCode() {
+    if (qrRendered) return;
+    qrRendered = true;
+
+    const qr = qrcode(0, "M");
+    qr.addData(SHARE_URL);
+    qr.make();
+
+    const moduleCount = qr.getModuleCount();
+    const size = (moduleCount + QR_QUIET_ZONE_MODULES * 2) * QR_MODULE_PX;
+    const offset = QR_QUIET_ZONE_MODULES * QR_MODULE_PX;
+
+    qrCanvas.width = size;
+    qrCanvas.height = size;
+    const ctx = qrCanvas.getContext("2d");
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.fillStyle = "#000000";
+    for (let row = 0; row < moduleCount; row++) {
+      for (let col = 0; col < moduleCount; col++) {
+        if (qr.isDark(row, col)) {
+          ctx.fillRect(offset + col * QR_MODULE_PX, offset + row * QR_MODULE_PX, QR_MODULE_PX, QR_MODULE_PX);
+        }
+      }
+    }
+  }
+
+  function openSharePanel() {
+    renderQrCode();
+    sharePanel.classList.add("active");
+  }
+
+  function closeSharePanel() {
+    sharePanel.classList.remove("active");
+  }
+
+  function openControlPanel() {
+    controlPanel.classList.add("active");
+  }
+
+  function closeControlPanel() {
+    controlPanel.classList.remove("active");
+  }
+
+  closeSharePanelButton.addEventListener("click", closeSharePanel);
+  closeControlPanelButton.addEventListener("click", closeControlPanel);
+  openSettingsButton.addEventListener("click", () => {
+    closeSharePanel();
+    openControlPanel();
+  });
+
+  document.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      closeSharePanel();
+      closeControlPanel();
+    }
+  });
+
+  triangleMultiplierInput.addEventListener("input", () => {
+    triangleMultiplier = Number(triangleMultiplierInput.value);
+    syncControlLabels();
+  });
+
+  // Double-tap outside a panel closes whichever one is open, or opens the
+  // share panel; a tap that ended a long-press doesn't count.
+  document.addEventListener("pointerup", (event) => {
+    if (sharePanel.contains(event.target) || controlPanel.contains(event.target) || longPressFired) return;
+
+    const now = performance.now();
+    if (now - lastTapTime < DOUBLE_TAP_MS) {
+      lastTapTime = 0;
+      if (controlPanel.classList.contains("active")) {
+        closeControlPanel();
+      } else if (sharePanel.classList.contains("active")) {
+        closeSharePanel();
+      } else {
+        openSharePanel();
+      }
+    } else {
+      lastTapTime = now;
+    }
+  });
+
+  window.addEventListener("resize", resizeCanvases);
+
+  // Camera and motion-sensor permission are both deferred until this tap,
+  // since both are gated behind a user gesture on iOS.
+  async function enterWebcamMode() {
+    if (appMode === MODE_CAMERA) return;
+
+    if (!window.isSecureContext) {
+      showError(
+        "Camera access requires a secure context. Serve this file over HTTPS or from localhost (for example: ./dev.sh)."
+      );
+      return;
+    }
+
+    if (!navigator.mediaDevices?.getUserMedia) {
+      showError("This browser does not support camera access.");
+      return;
+    }
+
+    requestMotionPermissionOnGesture();
+
+    try {
+      await startCamera(null);
+    } catch (err) {
+      showError(`Camera access failed: ${err.message}`);
+      return;
+    }
+
+    appMode = MODE_CAMERA;
+    currentGeometry = null;
+    resizeSourceCanvas();
+  }
+
+  // A tap that starts (and releases) a long-press still fires click afterward;
+  // harmless, since enterWebcamMode no-ops once appMode is already MODE_CAMERA.
+  outputCanvas.addEventListener("click", () => {
+    if (appMode === MODE_INTRO) enterWebcamMode();
+  });
+
+  function init() {
+    resizeCanvases();
+    setupMotionIfNoPermissionNeeded();
+    syncControlLabels();
+    requestAnimationFrame(mainRenderLoop);
+  }
+
+  init();
+})();
+</script>
+
+</body>
+</html>
